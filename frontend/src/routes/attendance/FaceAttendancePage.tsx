@@ -76,7 +76,7 @@ const FaceAttendancePage = () => {
         if (baseValue > 0) {
           const payroll = calculateSalaryProjection(summary.monthlyHours, baseValue);
           void payrollService.upsertMonthlySummary({
-            employeeId: target.id,
+            employeeId: Number(target.id),
             year: remoteReference.getFullYear(),
             month: remoteReference.getMonth() + 1,
             totalHours: summary.monthlyHours,
@@ -107,7 +107,7 @@ const FaceAttendancePage = () => {
     if (fallbackSalary > 0) {
       const payroll = calculateSalaryProjection(summary.monthlyHours, fallbackSalary);
       void payrollService.upsertMonthlySummary({
-        employeeId: target.id,
+        employeeId: Number(target.id),
         year: localReference.getFullYear(),
         month: localReference.getMonth() + 1,
         totalHours: summary.monthlyHours,

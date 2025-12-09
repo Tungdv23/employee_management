@@ -5,6 +5,7 @@ from . import positions
 from . import employees
 from . import work_sessions
 from . import salaries
+from . import face
 
 __all__ = [
     "departments",
@@ -12,4 +13,5 @@ __all__ = [
     "employees",
     "work_sessions",
     "salaries",
+    "face",
 ]

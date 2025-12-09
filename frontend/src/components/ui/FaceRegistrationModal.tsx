@@ -113,7 +113,6 @@ export function FaceRegistrationModal({
       await attendanceService.enrollFace({
         employeeId: employee.id,
         embedding: descriptorToArray(descriptor),
-        snapshot: capturedImage ?? undefined,
       });
       onSaved?.();
     } catch (err) {
@@ -132,7 +131,8 @@ export function FaceRegistrationModal({
       <div className="space-y-4">
         <p className="text-sm text-gray-600">
           Vui lòng nhìn thẳng vào camera, giữ ổn định khuôn mặt trong khung và
-          nhấn &ldquo;Chụp&rdquo;.
+          nhấn &ldquo;Chụp&rdquo;. Ảnh chỉ dùng tạm trên trình duyệt, không lưu lên
+          máy chủ.
         </p>
         <div className="relative rounded-2xl bg-black/80 overflow-hidden aspect-video">
           {!capturedImage ? (

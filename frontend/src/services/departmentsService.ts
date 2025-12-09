@@ -1,10 +1,10 @@
 import type { DepartmentStatus } from './types';
-import { supabase } from '@/lib/supabaseClient';
+import { apiFetch, buildApiUrl } from './api';
 
 const STORAGE_KEY = 'departmentsData';
 
-type SupabaseDepartmentRow = {
-  id: string;
+type ApiDepartmentRow = {
+  id: number;
   code: string;
   name: string;
   founded_year?: number | null;
@@ -24,8 +24,8 @@ export type DepartmentViewModel = DepartmentPayload & {
   truongPhong?: string;
 };
 
-const toViewModel = (dept: SupabaseDepartmentRow): DepartmentViewModel => ({
-  id: dept.id,
+const toViewModel = (dept: ApiDepartmentRow): DepartmentViewModel => ({
+  id: String(dept.id),
   maPhong: dept.code,
   tenPhong: dept.name,
   namThanhLap: dept.founded_year ?? new Date().getFullYear(),
@@ -100,11 +100,7 @@ export const departmentsService = {
   async list(seed?: DepartmentViewModel[]): Promise<DepartmentViewModel[]> {
     const cached = ensureSeedData(seed);
     try {
-      const { data, error } = await supabase
-        .from('departments')
-        .select('id, code, name, founded_year, status')
-        .order('name', { ascending: true });
-      if (error) throw error;
+      const data = await apiFetch<ApiDepartmentRow[]>(buildApiUrl('/departments'));
       const mapped = mergeVisibility((data ?? []).map(toViewModel), cached);
       saveLocalDepartments(mapped);
       return mapped;
@@ -115,14 +111,11 @@ export const departmentsService = {
   },
   async create(payload: DepartmentPayload): Promise<DepartmentViewModel> {
     const body = toBackendPayload(payload);
-    const { data, error } = await supabase
-      .from('departments')
-      .insert(body)
-      .select('id, code, name, founded_year, status')
-      .single();
-    if (error || !data) {
-      throw error ?? new Error('Không thể tạo phòng ban.');
-    }
+    const data = await apiFetch<ApiDepartmentRow>(buildApiUrl('/departments'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
     return toViewModel(data);
   },
   async update(
@@ -130,21 +123,14 @@ export const departmentsService = {
     payload: Partial<DepartmentPayload>
   ): Promise<DepartmentViewModel> {
     const body = toBackendPayload(payload);
-    const { data, error } = await supabase
-      .from('departments')
-      .update(body)
-      .eq('id', departmentId)
-      .select('id, code, name, founded_year, status')
-      .single();
-    if (error || !data) {
-      throw error ?? new Error('Không thể cập nhật phòng ban.');
-    }
+    const data = await apiFetch<ApiDepartmentRow>(buildApiUrl(`/departments/${departmentId}`), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
     return toViewModel(data);
   },
   async remove(departmentId: string): Promise<void> {
-    const { error } = await supabase.from('departments').delete().eq('id', departmentId);
-    if (error) {
-      throw error;
-    }
+    await apiFetch(buildApiUrl(`/departments/${departmentId}`), { method: 'DELETE' });
   },
 };

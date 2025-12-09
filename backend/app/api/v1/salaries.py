@@ -9,6 +9,22 @@ from app.models.employee import Employee
 
 router = APIRouter()
 
+@router.get("/", response_model=list[SalaryOut])
+def list_salaries(
+    employee_id: int | None = None,
+    year: int | None = None,
+    month: int | None = None,
+    db: Session = Depends(get_db),
+):
+    query = db.query(Salary)
+    if employee_id is not None:
+        query = query.filter(Salary.employee_id == employee_id)
+    if year is not None:
+        query = query.filter(Salary.year == year)
+    if month is not None:
+        query = query.filter(Salary.month == month)
+    return query.order_by(Salary.year.desc(), Salary.month.desc(), Salary.id.desc()).all()
+
 # Tính lương tháng cho nhân viên
 @router.post("/", response_model=SalaryOut)
 def calculate_salary(

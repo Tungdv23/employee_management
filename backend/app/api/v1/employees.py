@@ -34,7 +34,7 @@ def list_employees(db: Session = Depends(get_db)):
     employees = (
         db.query(Employee)
         .options(joinedload(Employee.department), joinedload(Employee.position))
-        .order_by(Employee.created_at.desc())
+        .order_by(Employee.join_order.asc())
         .all()
     )
     return [serialize_employee(emp) for emp in employees]

@@ -1,22 +1,22 @@
-import { supabase } from '@/lib/supabaseClient';
+import { apiFetch, buildApiUrl } from './api';
 
 export type MonthlyPayrollRow = {
-  id: string;
-  employee_id: string;
+  id: number;
+  employee_id: number;
   year: number;
   month: number;
   total_hours: number;
   overtime_hours: number;
   base_salary: number;
-  overtime_pay: number;
-  total_pay: number;
-  status: 'draft' | 'approved' | 'paid';
+  overtime_salary: number;
+  total_salary: number;
   created_at?: string;
   updated_at?: string;
+  status: 'draft' | 'approved' | 'paid';
 };
 
 export type MonthlyPayrollUpsert = {
-  employeeId: string;
+  employeeId: number;
   year: number;
   month: number;
   totalHours: number;
@@ -29,70 +29,51 @@ export type MonthlyPayrollUpsert = {
 
 export const payrollService = {
   async upsertMonthlySummary(payload: MonthlyPayrollUpsert) {
-    try {
-      const { error } = await supabase
-        .from('monthly_payrolls')
-        .upsert(
-          {
-            employee_id: payload.employeeId,
-            year: payload.year,
-            month: payload.month,
-            total_hours: payload.totalHours,
-            overtime_hours: payload.overtimeHours,
-            base_salary: payload.baseSalary,
-            overtime_pay: payload.overtimePay,
-            total_pay: payload.totalPay,
-            status: payload.status ?? (payload.totalHours >= 40 ? 'approved' : 'draft'),
-          },
-          { onConflict: 'employee_id,year,month' }
-        );
-      if (error) throw error;
-    } catch (error) {
-      console.warn('Không thể cập nhật monthly_payrolls trên Supabase.', error);
-    }
+    const body = {
+      employee_id: payload.employeeId,
+      year: payload.year,
+      month: payload.month,
+      total_hours: payload.totalHours,
+      overtime_hours: payload.overtimeHours,
+      base_salary: payload.baseSalary,
+      overtime_salary: payload.overtimePay,
+      total_salary: payload.totalPay,
+      status: payload.status ?? (payload.totalHours >= 40 ? 'approved' : 'draft'),
+    };
+    await apiFetch(
+      buildApiUrl(`/salaries?year=${payload.year}&month=${payload.month}&employee_id=${payload.employeeId}`),
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }
+    ).catch((err) => {
+      console.warn('Không thể cập nhật monthly_salaries trên backend.', err);
+    });
   },
   async fetchMonthlyPayrolls(employeeId: string, year: number) {
-    const { data, error } = await supabase
-      .from('monthly_payrolls')
-      .select('*')
-      .eq('employee_id', employeeId)
-      .eq('year', year)
-      .order('month', { ascending: true });
-    if (error) {
-      console.warn('Không lấy được monthly_payrolls.', error);
-      return [] as MonthlyPayrollRow[];
+    try {
+      const data = await apiFetch<MonthlyPayrollRow[]>(
+        buildApiUrl(`/salaries?employee_id=${employeeId}&year=${year}`)
+      );
+      return data ?? [];
+    } catch (error) {
+      console.warn('Không lấy được monthly_salaries.', error);
+      return [];
     }
-    return (data as MonthlyPayrollRow[]) ?? [];
   },
   async removeFuturePayrolls(cutoffYear: number, cutoffMonth?: number) {
-    try {
-      const futureYearResult = await supabase.from('monthly_payrolls').delete().gt('year', cutoffYear);
-      if (futureYearResult.error) throw futureYearResult.error;
-      if (typeof cutoffMonth === 'number') {
-        const futureMonthResult = await supabase
-          .from('monthly_payrolls')
-          .delete()
-          .eq('year', cutoffYear)
-          .gt('month', cutoffMonth);
-        if (futureMonthResult.error) throw futureMonthResult.error;
-      }
-    } catch (error) {
-      console.warn('Không thể xóa dữ liệu lương tương lai.', error);
-    }
+    console.warn('removeFuturePayrolls chưa được hỗ trợ trên backend.');
   },
   async fetchYearOverview(year: number, month?: number) {
-    let query = supabase
-      .from('monthly_payrolls')
-      .select('*, employees!inner(id, full_name)')
-      .eq('year', year);
-    if (typeof month === 'number') {
-      query = query.eq('month', month);
+    const params = new URLSearchParams({ year: String(year) });
+    if (typeof month === 'number') params.append('month', String(month));
+    try {
+      const data = await apiFetch<MonthlyPayrollRow[]>(buildApiUrl(`/salaries?${params.toString()}`));
+      return data ?? [];
+    } catch (error) {
+      console.warn('Không lấy được báo cáo lương từ backend.', error);
+      return [];
     }
-    const { data, error } = await query;
-    if (error) {
-      console.warn('Không lấy được báo cáo lương từ Supabase.', error);
-      return [] as MonthlyPayrollRow[];
-    }
-    return (data as MonthlyPayrollRow[]) ?? [];
   },
 };

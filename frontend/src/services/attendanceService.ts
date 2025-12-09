@@ -1,5 +1,4 @@
 import { apiFetch, buildApiUrl } from './api';
-import { supabase } from '@/lib/supabaseClient';
 import type {
   AttendanceType,
   EnrollFacePayload,
@@ -107,87 +106,6 @@ const postJson = async <T>(path: string, body: unknown) =>
 
 const getJson = async <T>(path: string) => apiFetch<T>(buildApiUrl(path));
 
-type SupabaseFaceEmbeddingRow = {
-  employee_id: string;
-  embedding: unknown;
-  created_at: string | null;
-};
-
-type SupabaseAttendanceRecordRow = {
-  id: string;
-  employee_id: string;
-  type: AttendanceType;
-  timestamp: string;
-  distance?: number | null;
-  threshold?: number | null;
-};
-
-const toNumberArray = (input: unknown): number[] => {
-  if (!Array.isArray(input)) return [];
-  return input
-    .map((item) => Number(item))
-    .filter((num): num is number => Number.isFinite(num));
-};
-
-const normalizeEmbedding = (value: unknown): number[] => {
-  if (Array.isArray(value)) {
-    return toNumberArray(value);
-  }
-  if (typeof value === 'string' && value.trim().length) {
-    try {
-      const parsed = JSON.parse(value) as unknown;
-      return toNumberArray(parsed);
-    } catch (error) {
-      console.warn('Không parse được embedding dạng chuỗi.', error);
-      return [];
-    }
-  }
-  return [];
-};
-
-const fetchRemoteEmbeddings = async (employeeId?: string) => {
-  try {
-    let query = supabase
-      .from('face_embeddings')
-      .select('employee_id, embedding, created_at');
-    if (employeeId) {
-      query = query.eq('employee_id', employeeId);
-    }
-    const { data, error } = await query;
-    if (error || !data) {
-      if (error) throw error;
-      return [];
-    }
-    return (data as SupabaseFaceEmbeddingRow[])
-      .map((row) => ({
-        employeeId: row.employee_id,
-        embedding: normalizeEmbedding(row.embedding),
-        createdAt: row.created_at ?? new Date().toISOString(),
-      }))
-      .filter((row) => row.embedding.length);
-  } catch (error) {
-    console.warn('Không lấy được dữ liệu face_embeddings từ Supabase.', error);
-    return [];
-  }
-};
-
-const saveRemoteEmbedding = async (payload: EnrollFacePayload) => {
-  const { data, error } = await supabase
-    .from('face_embeddings')
-    .upsert(
-      {
-        employee_id: payload.employeeId,
-        embedding: payload.embedding,
-        snapshot: payload.snapshot ?? null,
-      },
-      { onConflict: 'employee_id' }
-    )
-    .select('created_at')
-    .single();
-  if (error) throw error;
-  return data?.created_at ?? new Date().toISOString();
-};
-
 const buildCheckResponse = (
   rows: FaceEmbeddingRow[],
   payload: FaceCheckPayload,
@@ -229,53 +147,59 @@ export const attendanceService = {
   list: async () => [],
   enrollFace: async (payload: EnrollFacePayload) => {
     try {
-      const createdAt = await saveRemoteEmbedding(payload);
-      storeLocalEmbedding(payload);
+      await postJson<EnrollFaceResponse>('/enroll-face', {
+        employee_id: Number(payload.employeeId),
+        embedding: payload.embedding,
+        // snapshot intentionally omitted to avoid large payloads
+      });
       return {
         employeeId: payload.employeeId,
-        createdAt,
+        createdAt: new Date().toISOString(),
         source: 'remote' as const,
       };
-    } catch (error) {
-      console.warn('Không thể lưu face_embeddings lên Supabase, thử API backend.', error);
-      try {
-        const response = await postJson<EnrollFaceResponse>('/api/enroll-face', payload);
-        storeLocalEmbedding(payload);
-        return { ...response, source: 'remote' as const };
-      } catch (apiError) {
-        console.warn('Gọi API enroll-face thất bại, dùng local storage.', apiError);
-        return fallbackEnroll(payload);
-      }
+    } catch (apiError) {
+      console.warn('Gọi API enroll-face thất bại, dùng local storage.', apiError);
+      return fallbackEnroll(payload);
     }
   },
   checkInWithFace: async (payload: FaceCheckPayload) => {
     try {
-      const remoteRows = await fetchRemoteEmbeddings();
-      if (remoteRows.length) {
-        return buildCheckResponse(remoteRows, payload, 'remote');
+      const body: Record<string, unknown> = {
+        embedding: payload.embedding,
+        type: payload.type,
+        threshold: payload.threshold ?? 0.8,
+      };
+      if (payload.employeeId) {
+        body.employee_id = Number(payload.employeeId);
       }
-      throw new Error('Không có dữ liệu khuôn mặt trên Supabase.');
-    } catch (error) {
-      console.warn('Không kiểm tra được khuôn mặt bằng Supabase, thử API backend.', error);
-      try {
-        const response = await postJson<FaceCheckResponse>('/api/checkin', payload);
-        return { ...response, source: 'remote' as const };
-      } catch (apiError) {
-        console.warn('Gọi API checkin thất bại, dùng local storage.', apiError);
-        return fallbackCheck(payload);
+      const response = await postJson<{
+        employee_id: number;
+        distance: number;
+        matched: boolean;
+        timestamp: string;
+      }>('/checkin', body);
+
+      if (!response.matched) {
+        throw new Error('Khuôn mặt không khớp với nhân viên đang chọn.');
       }
+
+      return {
+        employeeId: String(response.employee_id),
+        type: payload.type,
+        timestamp: response.timestamp,
+        distance: response.distance,
+        threshold: body.threshold as number,
+        source: 'remote' as const,
+      };
+    } catch (apiError) {
+      console.warn('Gọi API checkin thất bại, dùng local storage.', apiError);
+      return fallbackCheck(payload);
     }
   },
   hasFaceEnrollment: async (employeeId: string) => {
     try {
-      const remote = await fetchRemoteEmbeddings(employeeId);
-      if (remote.length) return true;
-    } catch (error) {
-      console.warn('Không kiểm tra được dữ liệu khuôn mặt từ Supabase.', error);
-    }
-    try {
       const response = await getJson<{ registered: boolean }>(
-        `/api/employees/${employeeId}/face`
+        `/employees/${employeeId}/face`
       );
       if (response?.registered) return true;
     } catch (error) {
@@ -287,7 +211,6 @@ export const attendanceService = {
   clearLocalEmbedding: (employeeId: string) => {
     const next = getLocalEmbeddings().filter((row) => row.employeeId !== employeeId);
     saveLocalEmbeddings(next);
-    void supabase.from('face_embeddings').delete().eq('employee_id', employeeId);
   },
   getLocalEmbeddings,
   computeDistance: euclideanDistance,
@@ -305,48 +228,10 @@ export const attendanceService = {
     threshold,
     source: 'local',
   }),
-  saveAttendanceEvent: async ({
-    employeeId,
-    type,
-    timestamp,
-    distance,
-    threshold,
-    source,
-  }: FaceCheckResponse) => {
-    try {
-      const { error } = await supabase.from('attendance_records').insert({
-        employee_id: employeeId,
-        type,
-        timestamp,
-        distance,
-        threshold,
-        source,
-      });
-      if (error) throw error;
-    } catch (error) {
-      console.warn('Không lưu được attendance_records lên Supabase.', error);
-    }
+  saveAttendanceEvent: async (_: FaceCheckResponse) => {
+    // Backend checkin đã tự lưu work_sessions; tạm bỏ qua lưu phụ trợ.
+    return;
   },
-  fetchAttendanceHistory: async (employeeId: string, limit = 200): Promise<AttendanceEvent[]> => {
-    try {
-      const { data, error } = await supabase
-        .from('attendance_records')
-        .select('id, employee_id, type, timestamp')
-        .eq('employee_id', employeeId)
-        .order('timestamp', { ascending: false })
-        .limit(limit);
-      if (error || !data) {
-        if (error) throw error;
-        return [];
-      }
-      return (data as SupabaseAttendanceRecordRow[]).map((row) => ({
-        id: row.id,
-        type: row.type,
-        timestamp: row.timestamp,
-      }));
-    } catch (error) {
-      console.warn('Không tải được attendance_records từ Supabase.', error);
-      return [];
-    }
-  },
+  fetchAttendanceHistory: async (_employeeId: string, _limit = 200): Promise<AttendanceEvent[]> =>
+    [],
 };

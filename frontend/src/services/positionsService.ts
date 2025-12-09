@@ -1,9 +1,9 @@
-import { supabase } from '@/lib/supabaseClient';
+import { apiFetch, buildApiUrl } from './api';
 
 const STORAGE_KEY = 'positionsData';
 
-type SupabasePositionRow = {
-  id: string;
+type ApiPositionRow = {
+  id: number;
   code: string;
   name: string;
   description?: string | null;
@@ -41,8 +41,8 @@ const ensureSeed = (seed: PositionViewModel[] = []) => {
   return seed;
 };
 
-const toViewModel = (pos: SupabasePositionRow): PositionViewModel => ({
-  id: pos.id,
+const toViewModel = (pos: ApiPositionRow): PositionViewModel => ({
+  id: String(pos.id),
   maChucVu: pos.code,
   tenChucVu: pos.name,
   moTa: pos.description ?? '',
@@ -72,11 +72,7 @@ export const positionsService = {
   async list(seed?: PositionViewModel[]): Promise<PositionViewModel[]> {
     const cached = ensureSeed(seed);
     try {
-      const { data, error } = await supabase
-        .from('positions')
-        .select('id, code, name, description')
-        .order('name', { ascending: true });
-      if (error) throw error;
+      const data = await apiFetch<ApiPositionRow[]>(buildApiUrl('/positions'));
       const mapped = mergeVisibility((data ?? []).map(toViewModel), cached);
       saveLocal(mapped);
       return mapped;
@@ -86,18 +82,15 @@ export const positionsService = {
     }
   },
   async create(payload: { maChucVu: string; tenChucVu: string; moTa?: string }): Promise<PositionViewModel> {
-    const { data, error } = await supabase
-      .from('positions')
-      .insert({
+    const data = await apiFetch<ApiPositionRow>(buildApiUrl('/positions'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
         code: payload.maChucVu,
         name: payload.tenChucVu,
         description: payload.moTa ?? null,
-      })
-      .select('id, code, name, description')
-      .single();
-    if (error || !data) {
-      throw error ?? new Error('Không thể tạo chức vụ.');
-    }
+      }),
+    });
     return toViewModel(data);
   },
   async update(
@@ -108,19 +101,14 @@ export const positionsService = {
     if (payload.maChucVu !== undefined) body.code = payload.maChucVu;
     if (payload.tenChucVu !== undefined) body.name = payload.tenChucVu;
     if (payload.moTa !== undefined) body.description = payload.moTa;
-    const { data, error } = await supabase
-      .from('positions')
-      .update(body)
-      .eq('id', positionId)
-      .select('id, code, name, description')
-      .single();
-    if (error || !data) {
-      throw error ?? new Error('Không thể cập nhật chức vụ.');
-    }
+    const data = await apiFetch<ApiPositionRow>(buildApiUrl(`/positions/${positionId}`), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
     return toViewModel(data);
   },
   async remove(positionId: string): Promise<void> {
-    const { error } = await supabase.from('positions').delete().eq('id', positionId);
-    if (error) throw error;
+    await apiFetch(buildApiUrl(`/positions/${positionId}`), { method: 'DELETE' });
   },
 };

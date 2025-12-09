@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, ForeignKey, DECIMAL, Enum, DateTime
+from sqlalchemy import Column, Integer, String, ForeignKey, DECIMAL, Enum, DateTime, Text
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from app.db.base import Base
@@ -17,7 +17,7 @@ class Employee(Base):
     visible = Column(Integer, default=1)  # 1: hiển thị, 0: ẩn
     join_order = Column(Integer, nullable=False)  # Thứ tự vào công ty
     joined_at = Column(DateTime, server_default=func.now())  # Ngày vào công ty
-    photo_url = Column(String(255), nullable=True)  # Hình ảnh nhân viên
+    photo_url = Column(Text, nullable=True)  # Hình ảnh nhân viên (có thể là base64 dài)
     account = Column(String(100), nullable=False)  # Tên tài khoản
     password_hash = Column(String(255), nullable=False)  # Mật khẩu (đã băm)
     created_at = Column(DateTime, server_default=func.now())

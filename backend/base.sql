@@ -28,9 +28,10 @@ CREATE TABLE employees (
     position_id INT NOT NULL,          -- Mã chức vụ (khóa ngoại)
     base_salary DECIMAL(15, 2) NOT NULL,  -- Lương cơ bản
     status ENUM('active', 'inactive') DEFAULT 'active',  -- Trạng thái nhân viên
+    visible TINYINT(1) NOT NULL DEFAULT 1,  -- 1: hiển thị, 0: ẩn
     join_order INT NOT NULL,           -- Thứ tự vào công ty (join order)
     joined_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,  -- Ngày vào công ty
-    photo_url VARCHAR(255),            -- URL hình ảnh nhân viên
+    photo_url TEXT,                    -- URL hoặc base64 hình ảnh nhân viên
     account VARCHAR(100) NOT NULL,     -- Tài khoản nhân viên
     password_hash VARCHAR(255) NOT NULL,  -- Mật khẩu (băm)
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,  -- Thời gian tạo
@@ -64,4 +65,15 @@ CREATE TABLE monthly_salaries (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,  -- Thời gian tạo
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,  -- Thời gian cập nhật
     FOREIGN KEY (employee_id) REFERENCES employees(id)  -- Khóa ngoại nhân viên
+);
+
+-- Bảng lưu embedding khuôn mặt
+CREATE TABLE face_embeddings (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    employee_id INT NOT NULL UNIQUE,
+    embedding TEXT NOT NULL,       -- JSON array của vector đặc trưng
+    snapshot TEXT,                 -- Ảnh base64 (nếu cần)
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (employee_id) REFERENCES employees(id)
 );

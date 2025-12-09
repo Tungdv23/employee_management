@@ -123,7 +123,7 @@ const IncomeReport = () => {
         const limit = year === currentYear ? currentMonth : 12;
         const total = rows
           .filter((row) => row.month <= limit)
-          .reduce((sum, row) => sum + row.total_pay, 0);
+          .reduce((sum, row) => sum + (row.total_salary ?? 0), 0);
         setPreviousYearIncome(total);
       } catch (error) {
         console.warn("Không tải được dữ liệu năm trước.", error);
@@ -153,8 +153,8 @@ const IncomeReport = () => {
     return visibleRows.map((row) => {
       const baseSalary = row.base_salary > 0 ? row.base_salary : baseSalaryFallback;
       const netSalary =
-        row.total_pay > 0
-          ? row.total_pay
+        row.total_salary > 0
+          ? row.total_salary
           : row.base_salary > 0
           ? row.base_salary
           : baseSalaryFallback;
@@ -169,7 +169,7 @@ const IncomeReport = () => {
 
   const totalIncome = useMemo(() => {
     return visibleRows.reduce(
-      (acc, item) => acc + (item.total_pay || item.base_salary || 0),
+      (acc, item) => acc + (item.total_salary || item.base_salary || 0),
       0
     );
   }, [visibleRows]);

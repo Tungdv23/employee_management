@@ -46,14 +46,14 @@ export interface WorkSession {
 }
 
 export interface MonthlyPayroll {
-  employeeId: string;
+  employee_id: number;
   year: number;
   month: number;
-  totalHours: number;
-  overtimeHours: number;
-  baseSalary: number;
-  overtimePay: number;
-  totalPay: number;
+  total_hours: number;
+  overtime_hours: number;
+  base_salary: number;
+  overtime_salary: number;
+  total_salary: number;
   status: 'draft' | 'approved' | 'paid';
 }
 
@@ -81,6 +81,7 @@ export interface FaceCheckPayload {
   embedding: number[];
   type: AttendanceType;
   threshold?: number;
+  employeeId?: string;
 }
 
 export interface FaceCheckResponse {
